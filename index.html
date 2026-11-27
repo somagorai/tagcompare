@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag Compare</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm reviewer's desk; the transcripts are the content, the panel is the margin
+   IDEA: two marked-up printouts stitched side by side, paragraph against paragraph, with index cards pinned to passages
+   PICTURE: the two tagged transcripts themselves, row by row, with coloured pins on commented passages
+   COLOUR and TYPE: white, black, concrete planes, safety-yellow focus; Hanken Grotesk
+   LAYOUT: thin top bar, two equal reading columns, a card column that widens for presenting */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111,#eee);--plane:light-dark(#ecece8,#262624);--line:light-dark(#d8d8d4,#3a3a37);--muted:light-dark(#5e5e58,#a8a8a0);--accent:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 12px;min-height:36px}
+button:hover{background:var(--plane)}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+header{display:flex;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0 6px 0 0;white-space:nowrap}
+header select{padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px;min-height:36px;max-width:240px}
+header input[type=text]{flex:0 1 200px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px}
+.zoom{display:flex;gap:4px;align-items:center;margin-left:auto;font-size:13px;color:var(--muted)}
+.zoom button{min-height:32px;padding:2px 10px}
+main{display:grid;grid-template-columns:1fr 1fr var(--panel,360px);grid-template-rows:auto 1fr;min-height:0}
+body.present main{--panel:440px}
+body.nopanel main{grid-template-columns:1fr 1fr 0}
+body.nopanel aside{display:none}
+.bar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--plane);font-size:13px;font-weight:700;border-right:1px solid var(--line)}
+.bar label{margin-left:auto;font-weight:500;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:3px 10px;background:var(--bg)}
+.bar input{display:none}
+.scroller{overflow:auto;background:var(--plane);padding:12px;position:relative;border-right:1px solid var(--line);min-height:0}
+#stitch{display:none;grid-column:1/3;overflow:auto;min-height:0;background:var(--bg)}
+main.stitched .scroller{display:none}
+main.stitched #stitch{display:block}
+.srow{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+.srow>.unit{padding:10px 16px;font:var(--fs,15px)/1.6 Arial,Helvetica,sans-serif;color:#111;background:#fff}
+.srow>.unit+.unit{border-left:1px solid var(--line)}
+.srow>.unit p{margin:0 0 6px;white-space:pre-wrap}
+.srow>.unit:empty{background:repeating-linear-gradient(45deg,#fafaf8,#fafaf8 6px,#f0f0ec 6px,#f0f0ec 12px)}
+.srow.diff>.unit{box-shadow:inset 3px 0 0 #c9c9c2}
+.flow{background:#fff;color:#111;padding:16px;font:var(--fs,15px)/1.6 Arial,sans-serif}
+.flow p{margin:0 0 6px;white-space:pre-wrap}
+.drop{display:grid;place-items:center;text-align:center;height:100%;min-height:200px;color:var(--muted);border:2px dashed var(--line);border-radius:10px;padding:24px}
+.drop.over{border-color:var(--ink);color:var(--ink)}
+.page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.page canvas{display:block}
+.textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:2}
+.textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
+.textLayer ::selection{background:rgba(255,230,0,.55)}
+span.pin{outline:2px solid var(--c);outline-offset:1px;box-shadow:0 0 0 999px transparent}
+.textLayer span.pin{background:color-mix(in srgb,var(--c) 18%,transparent)}
+span.pin.mirror{outline-style:dashed}
+span.flash{background:rgba(255,230,0,.75)!important}
+.pnum{position:absolute;right:-6px;top:-6px;font-size:11px;background:var(--ink);color:var(--bg);border-radius:4px;padding:0 5px;z-index:3}
+.scroller.synced::before{content:"";position:sticky;display:block;top:50%;height:0;border-top:2px dashed rgba(255,200,0,.9);pointer-events:none;z-index:5}
+#pop{position:fixed;z-index:20;display:none}
+#pop button{background:var(--ink);color:var(--bg);border:0;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+aside{grid-column:3;grid-row:1/3;display:grid;grid-template-rows:auto auto 1fr auto;border-left:1px solid var(--line);min-height:0;overflow:hidden;background:var(--bg)}
+body.nopanel aside{display:none}
+#ed{position:fixed;z-index:30;width:320px;display:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.28);padding:12px;gap:8px;grid-auto-rows:auto}
+#ed.open{display:grid}
+#ed .edq{font-size:13px;color:var(--muted);border-left:3px solid var(--accent);padding-left:8px;max-height:60px;overflow:hidden}
+#ed .chip{font-size:12px;min-height:26px;padding:2px 8px}
+#ed textarea{min-height:80px}
+#tip{position:fixed;z-index:25;display:none;max-width:320px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);padding:8px 10px;font-size:14px;pointer-events:none}
+#tip .t{display:flex;gap:6px;align-items:center;font-weight:700;font-size:12px}
+#tip .t i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+#tip p{margin:2px 0 6px}#tip .h{font-size:11px;color:var(--muted)}
+span.pin{cursor:pointer}
+.phead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.phead b{flex:1}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;min-height:30px;background:var(--bg)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip i{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.chip .n{opacity:.6;margin-left:4px}
+textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--bg);font-size:15px;resize:vertical}
+.ctx{font-size:12px;color:var(--muted)}
+.filters{padding:10px 12px;border-bottom:1px solid var(--line)}
+#list{overflow-y:auto;padding:10px 12px;display:grid;gap:10px;align-content:start}
+.card{border:1px solid var(--line);border-left:6px solid var(--c,#999);border-radius:8px;padding:10px 12px;cursor:pointer}
+.card:hover{background:var(--plane)}
+.card .top{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.card .code{font-weight:700;color:var(--ink);font-size:13px}
+.card blockquote{margin:6px 0;padding:4px 8px;background:var(--plane);border-radius:4px;font-size:14px}
+.card p{margin:4px 0 0}
+body.present .card p{font-size:17px}
+.card .acts{display:flex;gap:6px;margin-top:6px}
+.card .acts button{min-height:28px;padding:2px 8px;font-size:12px}
+body.present .card .acts{display:none}
+footer{padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap}
+footer button{font-size:13px;padding:5px 10px}
+dialog{border:1px solid var(--line);border-radius:10px;padding:16px;max-width:640px;width:92vw;background:var(--bg);color:var(--ink)}
+dialog textarea{height:260px;font-family:ui-monospace,monospace;font-size:12px}
+.hint{font-size:12px;color:var(--muted);margin:0}
+@media(max-width:900px){body{overflow:auto;display:block}main{grid-template-columns:1fr 1fr;grid-template-rows:auto 70vh auto}aside{grid-column:1/3;grid-row:3;min-height:70vh}body.nopanel main{grid-template-columns:1fr 1fr}.zoom{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tag Compare</h1>
+  <select id="ivSel" aria-label="Interview"></select>
+  
+  <button id="driveBtn">Sign in</button>
+  <button id="sync" aria-pressed="true">Sync scroll: on</button>
+  <span class="hint" id="syncInfo"></span>
+  <span class="hint" id="saveInfo"></span>
+  <button id="present" aria-pressed="false">Present</button>
+  <button id="toggle">Comments</button>
+  <div class="zoom"><span>Size</span><button id="zOut" aria-label="Smaller">−</button><span id="zVal">100%</span><button id="zIn" aria-label="Larger">+</button></div>
+</header>
+<main id="main">
+  <div class="bar">My tagging <span class="hint" id="nameMine"></span><label>Open file<input id="fileMine" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div>
+  <div class="bar">AI tagging <span class="hint" id="nameAI"></span><label>Open file<input id="fileAI" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div>
+  <div class="scroller" data-side="Mine"><div class="drop">Drop your tagged interview here<br><span class="hint">Word (.docx) works best. In Google Docs: File → Download → Microsoft Word (.docx)</span></div></div>
+  <div class="scroller" data-side="AI"><div class="drop">Drop the AI tagged interview here<br><span class="hint">Word (.docx) or PDF</span></div></div>
+  <div id="stitch"></div>
+  <aside>
+    <div class="phead"><b>Comments</b><button id="general" type="button">Add general comment</button><button id="closeP" type="button" aria-label="Close comments">✕</button></div>
+    <div class="filters"><div class="row" id="filterRow"></div></div>
+    <div id="list"></div>
+    <footer><button id="dlBackup">Download backup (.txt)</button><button id="copyMd">Copy as table</button><button id="exportBtn">Export</button><button id="importBtn">Import</button></footer>
+  </aside>
+</main>
+<div id="pop"><button type="button" id="popBtn">Comment</button></div>
+<div id="ed" role="dialog" aria-label="Comment">
+  <div class="edq" id="edq"></div>
+  <div class="row" id="codePick" role="group" aria-label="Code"></div>
+  <textarea id="note" placeholder="Add a note (⌘↵ to post, Esc to cancel)"></textarea>
+  <div class="row"><button type="button" id="edDel" hidden>Delete</button><span style="flex:1"></span><button type="button" id="edCancel">Cancel</button><button type="button" class="primary" id="edPost">Post</button></div>
+</div>
+<div id="tip"></div>
+<dialog id="login">
+  <h2 style="margin:0 0 6px;font-size:18px">Who's commenting?</h2>
+  <p class="hint" style="margin-bottom:10px">Sign in once on this browser. Your comments will show your name.</p>
+  <label class="hint" for="lWho">Name</label>
+  <select id="lWho" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin:4px 0 10px;font-size:15px"></select>
+  <label class="hint" for="lPw">Password</label>
+  <input id="lPw" type="password" autocomplete="current-password" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin:4px 0 10px">
+  <p class="hint" id="lMsg"></p>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button id="lLocal">Work offline</button><button id="lGo" class="primary">Sign in</button></div>
+</dialog>
+<dialog id="bulk">
+  <h2 style="margin:0 0 6px;font-size:18px">Upload interviews</h2>
+  <p class="hint" style="margin-bottom:10px">Pick any number of files. Each file's interview is read from its name: <b>25_Triple_Interview_24_02_20.docx</b> becomes <b>Interview 25</b>. A file for an interview that's already there replaces the old one.</p>
+  <label class="hint">My tagging files <input id="bMine" type="file" multiple accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><br><br>
+  <label class="hint">AI tagging files <input id="bAI" type="file" multiple accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+  <ul id="bList" class="hint" style="max-height:200px;overflow:auto;margin:10px 0;padding-left:18px"></ul>
+  <p class="hint" id="bMsg"></p>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button id="bClose">Close</button><button id="bGo" class="primary">Upload</button></div>
+</dialog>
+<dialog id="drive">
+  <h2 style="margin:0 0 6px;font-size:18px">Connect the shared drive</h2>
+  <p class="hint" style="margin-bottom:10px">Paste the two values from Supabase → Settings → API. They are saved in this browser only, never in the page itself, so anyone without them can't see your interviews.</p>
+  <label class="hint" for="dUrl">Project URL</label>
+  <input id="dUrl" type="text" placeholder="https://xxxx.supabase.co" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin:4px 0 10px">
+  <label class="hint" for="dKey">anon public key</label>
+  <input id="dKey" type="text" placeholder="eyJ…" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin:4px 0 10px">
+  <p class="hint" id="dMsg"></p>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button id="dOff">Disconnect</button><button id="dClose">Cancel</button><button id="dSave" class="primary">Connect</button></div>
+</dialog>
+<dialog id="dlg">
+  <h2 id="dlgT" style="margin:0 0 8px;font-size:18px"></h2>
+  <p class="hint" id="dlgH"></p>
+  <textarea id="dlgX"></textarea>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button id="dlgCopy">Copy</button><button id="dlgOk" class="primary">Done</button></div>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+const CODES=[{k:'#mismatch',c:'#f57c00'},{k:'#ai-missed',c:'#e53935'},{k:'#i-missed',c:'#1e88e5'},{k:'#other',c:'#757575'}];
+const SIDES=['Mine','AI'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const norm=s=>String(s).replace(/\s+/g,' ').trim();
+const squash=s=>String(s).toLowerCase().replace(/\s+/g,'');
+const keyOf=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let all=store.get('tcp-comments',{}),name=store.get('tcp-name','Interview 1'),zoom=store.get('tcp-zoom',1),syncOn=store.get('tcp-sync',true);
+let pick=CODES[0].k,filter='all',editing=null,sel=null,anchors=[],lock=null;
+const docs={Mine:null,AI:null};          /* {kind:'pdf',pdf} or {kind:'docx',paras} */
+const rendered={Mine:false,AI:false};
+const key=()=>(name||'Untitled').trim();
+const items=()=>all[key()]||(all[key()]=[]);
+const save=()=>{store.set('tcp-comments',all);store.set('tcp-name',name);store.set('tcp-zoom',zoom);store.set('tcp-sync',syncOn);backup()};
+/* the passage's original highlight colour in each version */
+const HLNAME={'FFE599':'light yellow','FFD966':'darker yellow','EA9999':'red','FCE5CD':'light orange'};
+const hex=c=>{const m=String(c).match(/\d+/g);return m&&m.length>=3&&!(m[3]==='0')?m.slice(0,3).map(x=>(+x).toString(16).padStart(2,'0')).join('').toUpperCase():''};
+function highlightsOf(it){const out={};
+  for(const side of SIDES){const set=new Set();for(const s of spansFor(side,side===it.side?it.page:-1,it.quote)){const h=hex(s.style.backgroundColor);if(h&&h!=='FFFFFF')set.add(h)}
+    out[side]=docs[side]?(docs[side].kind==='pdf'?['(PDF: colour not readable)']:[...set].map(h=>HLNAME[h]?`${HLNAME[h]} #${h}`:'#'+h)):[];}
+  return out}
+async function everything(){if(!db||!me)return all;const{data,error}=await db.from('comments').select('*').order('created_at');if(error)return all;
+  const g={};for(const r of data)(g[r.interview]=g[r.interview]||[]).push({id:r.id,author:r.author,code:r.code,side:r.side,page:r.page,quote:r.quote,note:r.note,hl:r.hl});return g}
+function toText(src=all){
+  const lines=[`Tag Compare comments, saved ${new Date().toLocaleString()}`,''];
+  for(const k of Object.keys(src).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){const l=src[k];if(!l.length)continue;
+    lines.push(`=== ${k} (${l.length} comment${l.length>1?'s':''}) ===`,'');
+    l.forEach((i,n)=>{const hl=i.hl||{};
+      lines.push(`[${n+1}] ${i.code}${i.author?'  by '+i.author:''}  (commented on ${i.side==='Mine'?'my tagging':i.side==='AI'?'AI tagging':'general'})`);
+      if(i.quote)lines.push(`Passage: "${norm(i.quote)}"`);
+      if(i.quote){lines.push(`Source tag, my tagging: ${(hl.Mine&&hl.Mine.length)?hl.Mine.join(', '):'not highlighted'}`);lines.push(`Source tag, AI tagging: ${(hl.AI&&hl.AI.length)?hl.AI.join(', '):'not highlighted'}`)}
+      lines.push(`Note: ${i.note||'(none)'}`,'');});
+  }
+  return lines.join('\n');
+}
+const local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+let bt;function backup(){if(!local)return;clearTimeout(bt);bt=setTimeout(()=>{
+  everything().then(src=>fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({json:src,text:toText(src)})}))
+   .then(r=>{$('#saveInfo').textContent=r.ok?'Backed up to comments.txt':'Backup failed: is server.py running?'})
+   .catch(()=>{$('#saveInfo').textContent='Backup off: start the app with python3 server.py'})},400)}
+const col=k=>(CODES.find(c=>c.k===k)||{c:'#999'}).c;
+const sc=side=>document.querySelector(`.scroller[data-side="${side}"]`);
+/* ---------- storage of files between visits ---------- */
+const idb=(mode,fn)=>new Promise(res=>{try{const r=indexedDB.open('tcp',1);r.onupgradeneeded=()=>r.result.createObjectStore('pdf');r.onsuccess=()=>{const t=r.result.transaction('pdf',mode);const q=fn(t.objectStore('pdf'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>res(null)};r.onerror=()=>res(null)}catch(e){res(null)}});
+const fileKey=side=>key()+'|'+side;
+/* ---------- shared drive (Supabase): files in a storage bucket, comments in a table ---------- */
+/* Fill these two in from Supabase → Settings → API. The anon key is meant to be public:
+   only the three signed-in team members below can read or change anything. */
+const PROJECT={url:'https://dtaojvvcpkselfztmqbm.supabase.co',key:'sb_publishable_BL4r7ZcMr0Z7_Dv8ox8ZMQ_n9vzYDg-'};
+const PEOPLE=[{n:'Soma',e:'soma@tagcompare.app'},{n:'Tyler',e:'tyler@tagcompare.app'},{n:'Dharshini',e:'dharshini@tagcompare.app'}];
+let cfg=PROJECT.url?PROJECT:store.get('tcp-cloud',null),db=null,me='';
+const who=email=>(PEOPLE.find(p=>p.e===email)||{n:email||''}).n;
+function acct(){$('#driveBtn').textContent='Sign in';$('#driveBtn').hidden=!!me}
+function connect(){db=null;try{if(cfg&&cfg.url&&cfg.key&&window.supabase)db=window.supabase.createClient(cfg.url,cfg.key)}catch(e){db=null}acct()}
+async function checkSession(){if(!db)return false;const{data}=await db.auth.getSession();me=data.session?who(data.session.user.email):'';acct();return!!me}
+const cloudErr=e=>{$('#saveInfo').textContent='Shared drive error: '+(e&&e.message||e)};
+const toRow=i=>({id:i.id,interview:key(),author:i.author||me,code:i.code,side:i.side,page:i.page??-1,quote:i.quote||'',note:i.note||'',hl:i.hl||null,updated_at:new Date().toISOString()});
+async function cloudPut(it){if(!db||!me)return;const{error}=await db.from('comments').upsert(toRow(it));if(error)cloudErr(error);else{it.synced=true;store.set('tcp-comments',all);$('#saveInfo').textContent='Saved to shared drive'}}
+async function cloudDel(id){if(!db||!me)return;const{error}=await db.from('comments').delete().eq('id',id);if(error)cloudErr(error)}
+async function cloudComments(){if(!db||!me)return;const{data,error}=await db.from('comments').select('*').eq('interview',key()).order('created_at');
+  if(error){cloudErr(error);return}
+  /* never drop notes that were made on this browser and have not reached the drive yet */
+  const ids=new Set(data.map(r=>r.id)),keep=(all[key()]||[]).filter(i=>!i.synced&&!ids.has(i.id));
+  for(const it of keep){const{error:e}=await db.from('comments').upsert(toRow(it));if(!e)it.synced=true}
+  all[key()]=data.map(r=>({id:r.id,author:r.author,code:r.code,side:r.side,page:r.page,quote:r.quote,note:r.note,hl:r.hl,synced:true})).concat(keep);store.set('tcp-comments',all)}
+/* notes made before the shared drive existed: file them under the interview number and upload them */
+const normIv=k=>{const m=String(k).match(/\d+/);return m?`Interview ${+m[0]}`:k};
+async function pushLocal(){if(!db||!me)return;
+  for(const k of Object.keys(all)){const t=normIv(k);
+    for(const it of all[k]||[]){if(it.synced)continue;it.author=it.author||me;const r=toRow(it);r.interview=t;const{error}=await db.from('comments').upsert(r);if(!error)it.synced=true}
+    if(t!==k&&(all[k]||[]).length){all[t]=(all[t]||[]).concat(all[k]);delete all[k];if(name===k)name=t}}
+  store.set('tcp-comments',all);save();
+  await db.from('comments').update({author:me}).is('author',null);await db.from('comments').update({author:me}).eq('author','')}
+const safe=s=>s.replace(/[^\w.-]+/g,'_');
+const ivOf=f=>{let b=f.replace(/\.(docx|pdf)$/i,'').replace(/^(\s*copy of\s+)+/i,'').trim();const m=b.match(/\d+/);return m?`Interview ${+m[0]}`:b};
+async function cloudPutFile(side,buf,fname,iv=key()){if(!db||!me)return;
+  const path=`${safe(iv)}/${side}-${safe(fname||'file')}`;
+  const up=await db.storage.from('interviews').upload(path,new Blob([buf]),{upsert:true});if(up.error){cloudErr(up.error);return}
+  const{error}=await db.from('files').upsert({interview:iv,side,path,fname,updated_at:new Date().toISOString()});if(error)cloudErr(error);else $('#saveInfo').textContent='File uploaded to shared drive'}
+async function cloudGetFile(side){if(!db||!me)return null;
+  const{data,error}=await db.from('files').select('*').eq('interview',key()).eq('side',side).maybeSingle();if(error||!data)return null;
+  const dl=await db.storage.from('interviews').download(data.path);if(dl.error){cloudErr(dl.error);return null}
+  return{buf:await dl.data.arrayBuffer(),fname:data.fname}}
+async function cloudInterviews(){if(!db||!me)return[];const a=await db.from('files').select('interview'),b=await db.from('comments').select('interview');
+  return[...new Set([...(a.data||[]),...(b.data||[])].map(r=>r.interview))]}
+let live=null;function listen(){if(live&&db)db.removeChannel(live);live=null;if(!db||!me)return;
+  live=db.channel('c-'+key()).on('postgres_changes',{event:'*',schema:'public',table:'comments',filter:`interview=eq.${key()}`},async()=>{if(!ed.classList.contains('open')){await cloudComments();renderAll()}}).subscribe()}
+/* ---------- Word (.docx) reading, keeping highlight colours ---------- */
+const HL={yellow:'#ffff00',green:'#00ff00',cyan:'#00ffff',magenta:'#ff00ff',blue:'#0000ff',red:'#ff0000',darkBlue:'#000080',darkCyan:'#008080',darkGreen:'#008000',darkMagenta:'#800080',darkRed:'#800000',darkYellow:'#808000',darkGray:'#808080',lightGray:'#c0c0c0',black:'#000000'};
+async function readDocx(buf){
+  const zip=await JSZip.loadAsync(buf);const f=zip.file('word/document.xml');if(!f)throw new Error('not docx');
+  const xml=new DOMParser().parseFromString(await f.async('string'),'application/xml');
+  const paras=[];
+  for(const p of xml.getElementsByTagName('w:p')){
+    const runs=[];
+    for(const r of p.getElementsByTagName('w:r')){
+      if(r.parentNode&&r.parentNode.nodeName==='w:del')continue;
+      let bg='',bold=false,ital=false;const pr=r.getElementsByTagName('w:rPr')[0];
+      if(pr){const h=pr.getElementsByTagName('w:highlight')[0],s=pr.getElementsByTagName('w:shd')[0];
+        if(h&&h.getAttribute('w:val')!=='none')bg=HL[h.getAttribute('w:val')]||'';
+        if(s){const fl=s.getAttribute('w:fill');if(fl&&fl!=='auto'&&fl.toUpperCase()!=='FFFFFF')bg='#'+fl}
+        const b=pr.getElementsByTagName('w:b')[0];bold=!!b&&b.getAttribute('w:val')!=='0'&&b.getAttribute('w:val')!=='false';
+        ital=!!pr.getElementsByTagName('w:i')[0]}
+      let t='';for(const c of r.childNodes){if(c.nodeName==='w:t')t+=c.textContent;else if(c.nodeName==='w:tab')t+='\t';else if(c.nodeName==='w:br')t+='\n'}
+      if(t)runs.push({t,bg,bold,ital});
+    }
+    const text=runs.map(x=>x.t).join('');if(text.trim())paras.push({runs,text});
+  }
+  return paras;
+}
+const paraHTML=p=>'<p>'+p.runs.map(r=>`<span style="${r.bg?'background:'+r.bg+';':''}${r.bold?'font-weight:700;':''}${r.ital?'font-style:italic;':''}">${esc(r.t)}</span>`).join('')+'</p>';
+/* ---------- line the two Word files up paragraph by paragraph ---------- */
+function alignParas(A,B){
+  const a=A.map(p=>keyOf(p.text)),b=B.map(p=>keyOf(p.text)),n=a.length,m=b.length;
+  const L=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=a[i]&&a[i]===b[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const rows=[];let i=0,j=0,ga=[],gb=[];
+  const flush=()=>{if(ga.length||gb.length)rows.push({L:ga,R:gb,diff:true});ga=[];gb=[]};
+  while(i<n&&j<m){if(a[i]&&a[i]===b[j]){flush();rows.push({L:[A[i]],R:[B[j]],diff:false});i++;j++}else if(L[i+1][j]>=L[i][j+1])ga.push(A[i++]);else gb.push(B[j++])}
+  while(i<n)ga.push(A[i++]);while(j<m)gb.push(B[j++]);flush();
+  return rows;
+}
+/* ---------- rendering ---------- */
+function layout(){
+  const main=$('#main'),both=docs.Mine&&docs.AI&&docs.Mine.kind==='docx'&&docs.AI.kind==='docx';
+  main.classList.toggle('stitched',!!both);
+  document.documentElement.style.setProperty('--fs',Math.round(15*zoom)+'px');
+  if(both){
+    const rows=alignParas(docs.Mine.paras,docs.AI.paras),same=rows.filter(r=>!r.diff).length;
+    $('#stitch').innerHTML=rows.map((r,i)=>`<div class="srow${r.diff?' diff':''}"><div class="unit" data-side="Mine" data-page="${i}">${r.L.map(paraHTML).join('')}</div><div class="unit" data-side="AI" data-page="${i}">${r.R.map(paraHTML).join('')}</div></div>`).join('');
+    $('#syncInfo').textContent=`stitched: ${same} paragraphs matched`;
+    SIDES.forEach(s=>rendered[s]=true);anchors=[];paintPins();return;
+  }
+  $('#stitch').innerHTML='';
+  for(const s of SIDES){
+    const d=docs[s];if(!d){rendered[s]=false;sc(s).innerHTML=`<div class="drop">Drop ${s==='Mine'?'your':'the AI'} tagged interview here<br><span class="hint">Word (.docx) works best</span></div>`;continue}
+    if(d.kind==='docx'){sc(s).innerHTML=`<div class="flow">${d.paras.map((p,i)=>`<div class="unit" data-side="${s}" data-page="${i}">${paraHTML(p)}</div>`).join('')}</div>`;rendered[s]=true}
+    else renderPdf(s);
+  }
+  paintPins();buildAnchors();
+}
+async function renderPdf(side){
+  const doc=docs[side].pdf,pane=sc(side);pane.innerHTML='';rendered[side]=false;
+  const ratio=window.devicePixelRatio||1,scale=1.2*zoom;
+  for(let n=1;n<=doc.numPages;n++){
+    const page=await doc.getPage(n),vp=page.getViewport({scale});
+    const wrap=document.createElement('div');wrap.className='page unit';wrap.dataset.page=n;wrap.dataset.side=side;
+    wrap.style.width=vp.width+'px';wrap.style.height=vp.height+'px';
+    const cv=document.createElement('canvas');cv.width=vp.width*ratio;cv.height=vp.height*ratio;cv.style.width=vp.width+'px';cv.style.height=vp.height+'px';
+    const tl=document.createElement('div');tl.className='textLayer';tl.style.setProperty('--scale-factor',scale);
+    const num=document.createElement('span');num.className='pnum';num.textContent=n;
+    wrap.append(cv,tl,num);pane.append(wrap);
+    await page.render({canvasContext:cv.getContext('2d'),viewport:vp,transform:ratio!==1?[ratio,0,0,ratio,0,0]:null}).promise;
+    await pdfjsLib.renderTextLayer({textContentSource:await page.getTextContent(),container:tl,viewport:vp,textDivs:[]}).promise;
+  }
+  rendered[side]=true;paintPins();buildAnchors();
+}
+async function openFile(side,buf,fname,persist){
+  const pane=sc(side);pane.innerHTML='<p class="hint">Loading…</p>';
+  try{
+    const u=new Uint8Array(buf),isZip=u[0]===0x50&&u[1]===0x4b;
+    if(isZip)docs[side]={kind:'docx',paras:await readDocx(buf)};
+    else docs[side]={kind:'pdf',pdf:await pdfjsLib.getDocument({data:u.slice()}).promise};
+    $('#name'+side).textContent=fname||'';
+    if(persist){await idb('readwrite',s=>s.put({buf:buf.slice(0),fname},fileKey(side)));await cloudPutFile(side,buf,fname)}
+    layout();
+  }catch(e){docs[side]=null;pane.innerHTML='<div class="drop">That file could not be opened. Use a Word .docx (not the old .doc) or a PDF.</div>'}
+}
+/* ---------- pins: the same passage in both versions ---------- */
+function spansIn(box,quote){
+  if(!box)return[];const spans=[...box.querySelectorAll('span:not(.pnum)')];let txt='',map=[];
+  spans.forEach((s,i)=>{const t=squash(s.textContent);if(!t)return;const st=txt.length;txt+=t;map.push([st,txt.length,i])});
+  const q=squash(quote).slice(0,600);if(!q)return[];const at=txt.indexOf(q.slice(0,Math.min(q.length,100)));if(at<0)return[];
+  const end=at+q.length;return map.filter(([a,b])=>b>at&&a<end).map(m=>spans[m[2]]);
+}
+function spansFor(side,pageN,quote){
+  if(!quote)return[];const units=[...document.querySelectorAll(`.unit[data-side="${side}"]`)];
+  const first=units.find(u=>+u.dataset.page===pageN);
+  for(const u of first?[first,...units.filter(x=>x!==first)]:units){const r=spansIn(u.querySelector('.textLayer')||u,quote);if(r.length)return r}
+  /* a passage split across two paragraphs or pages: search the whole side */
+  const whole=document.querySelector(`#main.stitched`)?null:sc(side);return whole?spansIn(whole,quote):[];
+}
+function paintPins(){
+  let added=false;for(const it of items())if(it.quote&&!it.hl&&docs.Mine&&docs.AI&&rendered.Mine&&rendered.AI){it.hl=highlightsOf(it);added=true;cloudPut(it)}if(added)save();
+  document.querySelectorAll('span.pin').forEach(s=>{s.classList.remove('pin','mirror');s.style.removeProperty('--c');delete s.dataset.cids});
+  for(const it of items()){if(!it.quote)continue;
+    for(const side of SIDES){const own=side===it.side;
+      for(const s of spansFor(side,own?it.page:-1,it.quote)){s.dataset.cids=s.dataset.cids?s.dataset.cids+','+it.id:it.id;s.classList.add('pin');if(!own)s.classList.add('mirror');s.style.setProperty('--c',col(it.code))}}}
+}
+function goTo(it){
+  if(!it.quote)return;let first=null;const hits=[];
+  for(const side of SIDES){const sp=spansFor(side,side===it.side?it.page:-1,it.quote);hits.push(...sp);if(side===it.side)first=sp[0]}
+  first=first||hits[0];if(!first)return;
+  first.scrollIntoView({block:'center',behavior:'smooth'});
+  if(!$('#main').classList.contains('stitched')&&!(syncOn&&anchors.length)){const o=hits.find(s=>s.closest('.unit').dataset.side!==first.closest('.unit').dataset.side);if(o)o.scrollIntoView({block:'center',behavior:'smooth'})}
+  hits.forEach(s=>s.classList.add('flash'));setTimeout(()=>hits.forEach(s=>s.classList.remove('flash')),1400);
+}
+/* ---------- scroll sync when not stitched (PDFs, or one PDF + one Word) ---------- */
+function words(side){
+  const box=sc(side),top=box.getBoundingClientRect().top-box.scrollTop,out=[];
+  box.querySelectorAll('.textLayer span, .flow span').forEach(s=>{
+    const t=s.textContent.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(w=>w.length>1);if(!t.length)return;
+    const y=s.getBoundingClientRect().top-top;t.forEach(w=>out.push({w,y}));
+  });return out;
+}
+function shingles(ws,n){const m=new Map();for(let i=0;i+n<=ws.length;i++){const k=ws.slice(i,i+n).map(x=>x.w).join(' ');const e=m.get(k);if(e)e.c++;else m.set(k,{c:1,y:ws[i].y})}return m}
+function buildAnchors(){
+  anchors=[];SIDES.forEach(s=>sc(s).classList.remove('synced'));
+  if($('#main').classList.contains('stitched'))return;
+  if(!(docs.Mine&&docs.AI&&rendered.Mine&&rendered.AI)){$('#syncInfo').textContent='';return}
+  const a=shingles(words('Mine'),5),b=shingles(words('AI'),5),pairs=[];
+  for(const [k,v] of a){const u=b.get(k);if(v.c===1&&u&&u.c===1)pairs.push([v.y,u.y])}
+  pairs.sort((p,q)=>p[0]-q[0]);
+  const tails=[],prev=new Array(pairs.length),idx=[];
+  pairs.forEach((p,i)=>{let lo=0,hi=tails.length;while(lo<hi){const mid=(lo+hi)>>1;if(pairs[tails[mid]][1]<p[1])lo=mid+1;else hi=mid}prev[i]=lo?tails[lo-1]:-1;tails[lo]=i});
+  for(let i=tails.length?tails[tails.length-1]:-1;i>=0;i=prev[i])idx.unshift(i);
+  const ok=idx.length>=5;
+  $('#syncInfo').textContent=ok?`synced on ${idx.length} passages`:'not enough shared text to sync';
+  if(!ok)return;
+  anchors=[[0,0],...idx.map(i=>pairs[i]),[sc('Mine').scrollHeight,sc('AI').scrollHeight]];
+  if(syncOn)SIDES.forEach(s=>sc(s).classList.add('synced'));
+}
+function mapY(y,from){const i=from==='Mine'?0:1,j=1-i;
+  for(let k=1;k<anchors.length;k++){const p=anchors[k-1],q=anchors[k];if(y<=q[i]){const t=q[i]===p[i]?0:(y-p[i])/(q[i]-p[i]);return p[j]+t*(q[j]-p[j])}}
+  return anchors.length?anchors[anchors.length-1][j]:y}
+SIDES.forEach(side=>{
+  const box=sc(side),other=side==='Mine'?'AI':'Mine';
+  box.addEventListener('scroll',()=>{
+    if(!syncOn||!anchors.length)return;
+    if(lock===other){lock=null;return}
+    const o=sc(other),mid=box.scrollTop+box.clientHeight/2;lock=side;o.scrollTop=mapY(mid,side)-o.clientHeight/2;
+  },{passive:true});
+  const p=box;
+  p.addEventListener('dragover',e=>{e.preventDefault();p.querySelector('.drop')?.classList.add('over')});
+  p.addEventListener('dragleave',()=>p.querySelector('.drop')?.classList.remove('over'));
+  p.addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)openFile(side,await f.arrayBuffer(),f.name,true)});
+  $('#file'+side).addEventListener('change',async e=>{const f=e.target.files[0];if(f)openFile(side,await f.arrayBuffer(),f.name,true);e.target.value=''});
+});
+$('#stitch').addEventListener('dragover',e=>e.preventDefault());
+$('#stitch').addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(!f)return;const r=$('#stitch').getBoundingClientRect();openFile(e.clientX<r.left+r.width/2?'Mine':'AI',await f.arrayBuffer(),f.name,true)});
+/* ---------- Acrobat-style commenting: select → Comment → note box; hover a mark → see it; click a mark → edit ---------- */
+let draft=null;
+const ed=$('#ed'),tip=$('#tip'),pop=$('#pop');
+function place(el,r){const w=el.offsetWidth||320,hgt=el.offsetHeight||220;
+  let x=r.right+10;if(x+w>window.innerWidth-8)x=Math.max(8,r.left-w-10);if(x<8)x=8;
+  let y=r.top;if(y+hgt>window.innerHeight-8)y=window.innerHeight-hgt-8;el.style.left=x+'px';el.style.top=Math.max(8,y)+'px'}
+function openEditor(d,rect){
+  draft=d;pick=d.code||pick;renderPick();tip.style.display='none';pop.style.display='none';
+  $('#edq').textContent=d.quote?('“'+(d.quote.length>160?d.quote.slice(0,160)+'…':d.quote)+'”'):'General comment, not tied to a passage';
+  $('#note').value=d.note||'';$('#edDel').hidden=!d.id;$('#edPost').textContent=d.id?'Save':'Post';
+  ed.classList.add('open');place(ed,rect||{left:window.innerWidth/2-160,right:window.innerWidth/2-160,top:120});$('#note').focus();
+}
+function closeEditor(){ed.classList.remove('open');draft=null}
+function post(){
+  if(!draft)return;const n=$('#note').value.trim();
+  if(draft.id){const it=items().find(i=>i.id===draft.id);Object.assign(it,{code:pick,note:n});if(it.quote&&!it.hl)it.hl=highlightsOf(it);cloudPut(it)}
+  else{const it={id:Date.now().toString(36),author:me,code:pick,side:draft.side||'General',page:draft.page??-1,quote:draft.quote||'',note:n};if(it.quote)it.hl=highlightsOf(it);items().push(it);cloudPut(it)}
+  save();closeEditor();renderAll();window.getSelection().removeAllRanges();
+}
+$('#edPost').addEventListener('click',post);
+$('#edCancel').addEventListener('click',closeEditor);
+$('#edDel').addEventListener('click',()=>{if(!draft||!draft.id)return;cloudDel(draft.id);all[key()]=items().filter(i=>i.id!==draft.id);save();closeEditor();renderAll()});
+$('#note').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();post()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEditor();pop.style.display='none'}});
+$('#codePick').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){pick=b.dataset.k;renderPick()}});
+document.addEventListener('mousedown',e=>{if(ed.classList.contains('open')&&!e.target.closest('#ed')&&!e.target.closest('#pop'))closeEditor()});
+document.addEventListener('mouseup',e=>{
+  if(e.target.closest('#pop')||e.target.closest('#ed'))return;
+  setTimeout(()=>{
+    const s=window.getSelection(),t=s&&norm(s.toString()),n=s&&s.anchorNode,el=n&&(n.nodeType===1?n:n.parentElement),u=el&&el.closest('.unit');
+    if(t&&u&&!document.body.classList.contains('present')){
+      const r=s.getRangeAt(0).getBoundingClientRect();sel={side:u.dataset.side,page:+u.dataset.page,quote:t,rect:r};
+      pop.style.display='block';pop.style.left=Math.min(window.innerWidth-110,r.right-40)+'px';pop.style.top=Math.max(8,r.top-46)+'px';return}
+    pop.style.display='none';
+    const pin=!t&&e.target.closest&&e.target.closest('span.pin');
+    if(pin&&!document.body.classList.contains('present')){const it=items().find(i=>i.id===pin.dataset.cids.split(',')[0]);if(it)openEditor({...it},pin.getBoundingClientRect())}
+  },0);
+});
+$('#popBtn').addEventListener('click',()=>{if(sel)openEditor({side:sel.side,page:sel.page,quote:sel.quote},sel.rect)});
+document.addEventListener('mousemove',e=>{
+  const pin=e.target.closest&&e.target.closest('span.pin');
+  if(!pin||ed.classList.contains('open')){tip.style.display='none';return}
+  const ids=(pin.dataset.cids||'').split(','),list=items().filter(i=>ids.includes(i.id));if(!list.length){tip.style.display='none';return}
+  tip.innerHTML=list.map(i=>`<div class="t" style="--c:${col(i.code)}"><i></i>${esc(i.code)}<span style="font-weight:400;color:var(--muted)">· ${i.side==='Mine'?'on my tagging':'on AI tagging'}</span></div><p>${esc(i.note||'(no note)')}</p>`).join('')+(document.body.classList.contains('present')?'':'<div class="h">Click to edit</div>');
+  tip.style.display='block';let x=e.clientX+14,y=e.clientY+16;if(x+tip.offsetWidth>window.innerWidth-8)x=e.clientX-tip.offsetWidth-14;if(y+tip.offsetHeight>window.innerHeight-8)y=e.clientY-tip.offsetHeight-12;tip.style.left=x+'px';tip.style.top=y+'px';
+});
+/* ---------- comments panel (closed unless you open it) ---------- */
+function renderPick(){$('#codePick').innerHTML=CODES.map(c=>`<button type="button" class="chip" style="--c:${c.c}" aria-pressed="${c.k===pick}" data-k="${c.k}"><i></i>${c.k}</button>`).join('')}
+function renderFilters(){const l=items(),n=k=>l.filter(i=>i.code===k).length;
+  $('#filterRow').innerHTML=`<button class="chip" aria-pressed="${filter==='all'}" data-f="all">All<span class="n">${l.length}</span></button>`+[...CODES,...[...new Set(l.map(i=>i.code))].filter(k=>!CODES.some(c=>c.k===k)).map(k=>({k,c:'#999'}))].filter(c=>n(c.k)).map(c=>`<button class="chip" style="--c:${c.c}" aria-pressed="${filter===c.k}" data-f="${c.k}"><i></i>${c.k}<span class="n">${n(c.k)}</span></button>`).join('');
+  $('#toggle').textContent=`Comments (${l.length})`}
+function renderList(){
+  const l=items().filter(i=>filter==='all'||i.code===filter);
+  $('#list').innerHTML=l.length?l.map(i=>`<article class="card" style="--c:${col(i.code)}" data-id="${esc(i.id)}"><div class="top"><span class="code">${esc(i.code)}</span><span>${i.author?esc(i.author)+' · ':''}${i.side==='Mine'?'My tagging':i.side==='AI'?'AI tagging':'General'}</span></div>${i.quote?`<blockquote>${esc(i.quote)}</blockquote>`:''}${i.note?`<p>${esc(i.note)}</p>`:''}<div class="acts"><button data-a="edit">Edit</button><button data-a="del">Delete</button></div></article>`).join(''):`<p class="hint">No comments yet for “${esc(key())}”. Select a passage in either version and press Comment.</p>`;
+}
+const renderAll=()=>{renderPick();renderFilters();renderList();paintPins()};
+$('#filterRow').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;renderFilters();renderList()}});
+$('#list').addEventListener('click',e=>{
+  const card=e.target.closest('.card');if(!card)return;const it=items().find(i=>i.id===card.dataset.id);const b=e.target.closest('button[data-a]');
+  if(!b){goTo(it);return}
+  if(b.dataset.a==='del'){cloudDel(it.id);all[key()]=items().filter(i=>i.id!==it.id);save();renderAll()}
+  else openEditor({...it},card.getBoundingClientRect());
+});
+$('#general').addEventListener('click',e=>openEditor({side:'General',page:-1,quote:''},e.currentTarget.getBoundingClientRect()));
+$('#closeP').addEventListener('click',()=>{document.body.classList.add('nopanel');store.set('tcp-panel',false)});
+/* ---------- top bar ---------- */
+async function restore(){await cloudComments();renderAll();listen();for(const side of SIDES){const v=(await cloudGetFile(side))||await idb('readonly',s=>s.get(fileKey(side)));docs[side]=null;$('#name'+side).textContent='';
+  if(v){const buf=v.buf||v;await openFile(side,buf,v.fname||'',false)}}layout()}
+async function fillInterviews(){
+  const local=Object.keys(all).filter(k=>(all[k]||[]).length),cloud=await cloudInterviews();
+  const list=[...new Set([...cloud,...local])].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  if(list.length&&!list.includes(name)){switchTo(list[0]);return}
+  $('#ivSel').innerHTML=list.length?list.map(k=>`<option value="${esc(k)}" ${k===name?'selected':''}>${esc(k)}</option>`).join(''):'<option>No interviews yet</option>';
+  $('#ivSel').disabled=!list.length;
+}
+function switchTo(n){name=n;save();filter='all';closeEditor();renderAll();restore();fillInterviews()}
+$('#ivSel').addEventListener('change',e=>switchTo(e.target.value));
+/* bulk upload */
+const bd=$('#bulk');
+function bulkList(){const rows=[];for(const[side,id]of[['Mine','#bMine'],['AI','#bAI']])for(const f of $(id).files)rows.push(`<li>${esc(ivOf(f.name))} · ${side==='Mine'?'my tagging':'AI tagging'} · ${esc(f.name)}</li>`);
+  $('#bList').innerHTML=rows.join('');$('#bMsg').textContent=''}
+$('#bMine').addEventListener('change',bulkList);$('#bAI').addEventListener('change',bulkList);
+$('#bulkBtn')&&$('#bulkBtn').addEventListener('click',()=>{if(!me){askLogin();return}$('#bMine').value='';$('#bAI').value='';bulkList();bd.showModal()});
+$('#bClose').addEventListener('click',()=>bd.close());
+$('#bGo').addEventListener('click',async()=>{
+  const jobs=[];for(const[side,id]of[['Mine','#bMine'],['AI','#bAI']])for(const f of $(id).files)jobs.push([side,f]);
+  if(!jobs.length){$('#bMsg').textContent='Pick some files first.';return}
+  let n=0,bad=[];for(const[side,f]of jobs){$('#bMsg').textContent=`Uploading ${++n} of ${jobs.length}…`;$('#saveInfo').textContent='';
+    await cloudPutFile(side,await f.arrayBuffer(),f.name,ivOf(f.name));if(/error/i.test($('#saveInfo').textContent))bad.push(f.name)}
+  $('#bMsg').textContent=bad.length?`Done, but these failed: ${bad.join(', ')}. ${$('#saveInfo').textContent}`:`Uploaded ${jobs.length} file${jobs.length>1?'s':''}.`;
+  await fillInterviews();restore()});
+/* connection dialog */
+const dd=$('#drive');
+const ld=$('#login');
+$('#lWho').innerHTML=PEOPLE.map(p=>`<option value="${p.e}">${p.n}</option>`).join('');
+$('#lWho').value=store.get('tcp-who',PEOPLE[0].e);
+function askLogin(){$('#lPw').value='';$('#lMsg').textContent='';ld.showModal();setTimeout(()=>$('#lPw').focus(),50)}
+$('#lPw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#lGo').click()});
+$('#lLocal').addEventListener('click',()=>ld.close());
+$('#lGo').addEventListener('click',async()=>{
+  const email=$('#lWho').value,password=$('#lPw').value;if(!password){$('#lMsg').textContent='Type your password.';return}
+  if(!db){$('#lMsg').textContent='The sign-in library did not load. Check your internet connection and reload the page.';return}
+  $('#lMsg').textContent='Signing in…';let error;
+  try{({error}=await db.auth.signInWithPassword({email,password}))}catch(e){error=e}
+  if(error){const m=String(error.message||error);$('#lMsg').textContent=/invalid login/i.test(m)?'Wrong password for that name, or this account was not created in Supabase.':/not confirmed/i.test(m)?'This account is not confirmed. In Supabase → Authentication → Users, delete it and create it again with Auto Confirm User ticked.':'Sign-in failed: '+m;return}
+  store.set('tcp-who',email);await checkSession();
+  const t=await db.from('comments').select('id').limit(1);
+  if(t.error){$('#lMsg').textContent='Signed in, but the drive answered: '+t.error.message+'. Has the setup script been run?';return}
+  ld.close();
+  await pushLocal();
+  switchTo(name)});
+$('#driveBtn').addEventListener('click',async()=>{
+  if(!db&&PROJECT.url){askLogin();return}
+  if(!db){$('#dUrl').value=cfg?cfg.url:'';$('#dKey').value=cfg?cfg.key:'';$('#dMsg').textContent='';dd.showModal();return}
+  askLogin()});
+$('#dClose').addEventListener('click',()=>dd.close());
+$('#dOff').addEventListener('click',()=>{if(PROJECT.url){dd.close();return}cfg=null;store.set('tcp-cloud',null);connect();dd.close();switchTo(name)});
+$('#dSave').addEventListener('click',()=>{
+  cfg={url:$('#dUrl').value.trim().replace(/\/$/,''),key:$('#dKey').value.trim()};connect();
+  if(!db){$('#dMsg').textContent='Could not connect. Check both values.';return}
+  store.set('tcp-cloud',cfg);dd.close();askLogin()});
+/* download a .txt backup (GitHub and localhost) */
+$('#dlBackup').addEventListener('click',async()=>{const txt=toText(await everything());try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=`tag-compare-comments-${new Date().toISOString().slice(0,10)}.txt`;document.body.append(a);a.click();a.remove()}catch(e){openDlg('Backup','Copy this text and save it.',txt,true)}});
+const setZoom=d=>{zoom=Math.min(2,Math.max(.6,+(zoom+d).toFixed(2)));$('#zVal').textContent=Math.round(zoom*100)+'%';save();layout()};
+$('#zIn').addEventListener('click',()=>setZoom(.1));$('#zOut').addEventListener('click',()=>setZoom(-.1));$('#zVal').textContent=Math.round(zoom*100)+'%';
+const syncBtn=()=>{$('#sync').textContent='Sync scroll: '+(syncOn?'on':'off');$('#sync').setAttribute('aria-pressed',syncOn)};syncBtn();
+$('#sync').addEventListener('click',()=>{syncOn=!syncOn;save();syncBtn();buildAnchors()});
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(buildAnchors,300)});
+$('#present').addEventListener('click',e=>{const on=document.body.classList.toggle('present');e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Edit':'Present';$('#pop').style.display='none';closeEditor()});
+$('#toggle').addEventListener('click',()=>{const on=document.body.classList.toggle('nopanel');store.set('tcp-panel',!on)});
+if(!store.get('tcp-panel',false))document.body.classList.add('nopanel');
+/* ---------- export / import ---------- */
+const dlg=$('#dlg');
+function openDlg(t,h,x,ro){$('#dlgT').textContent=t;$('#dlgH').textContent=h;$('#dlgX').value=x;$('#dlgX').readOnly=ro;dlg.dataset.mode=ro?'out':'in';$('#dlgOk').textContent=ro?'Done':'Import';dlg.showModal()}
+$('#dlgCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#dlgX').value);$('#dlgCopy').textContent='Copied'}catch(e){$('#dlgX').select()}setTimeout(()=>$('#dlgCopy').textContent='Copy',1500)});
+$('#dlgOk').addEventListener('click',()=>{if(dlg.dataset.mode==='in'){try{const d=JSON.parse($('#dlgX').value);for(const k in d){const have=all[k]||[];all[k]=have.concat(d[k].filter(x=>!have.some(y=>y.id===x.id)))}save();renderAll()}catch(e){$('#dlgH').textContent='That isn’t valid export text. Paste exactly what Export gave you.';return}}dlg.close()});
+$('#exportBtn').addEventListener('click',()=>openDlg('Export comments','Comments are saved only in this browser. Copy this to keep a backup, or send it to a teammate to Import (they open the same two files).',JSON.stringify(all,null,1),true));
+$('#importBtn').addEventListener('click',()=>openDlg('Import comments','Paste text from Export. It is added to the comments already here.','',false));
+$('#copyMd').addEventListener('click',()=>{const c=s=>String(s||'').replace(/\|/g,'/').replace(/\n/g,' ');
+  openDlg('Comments as a table','Paste into a Google Doc or Sheet.','| Code | Version | Passage | My source tag | AI source tag | Comment |\n| --- | --- | --- | --- | --- | --- |\n'+items().map(i=>`| ${i.code} | ${i.side} | ${c(i.quote)} | ${c(((i.hl||{}).Mine||[]).join(', '))} | ${c(((i.hl||{}).AI||[]).join(', '))} | ${c(i.note)} |`).join('\n'),true)});
+connect();renderAll();(async()=>{if(PROJECT.url&&(!db||!(await checkSession()))){askLogin();if(!db)$('#lMsg').textContent='The sign-in library did not load. Check your internet connection and reload the page.'}else await pushLocal();fillInterviews();restore();backup()})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+server.py
+comments.*
+backups/
+Mine/
+AI/
+*.docx
+*.pdf
+*.sql
+upload_interviews.py
